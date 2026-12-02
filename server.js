@@ -24,6 +24,7 @@ if (storageReady) console.log('✔ Supabase Storage enabled (bucket: ' + STORAGE
 else console.warn('⚠ SUPABASE_URL / SUPABASE_SERVICE_KEY missing — image uploads will fail until they are set');
 
 const app = express();
+app.use(require('./seo')());
 const PORT = process.env.PORT || 3000;
 
 // ---------- Database (Supabase Postgres) ----------

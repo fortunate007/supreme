@@ -67,6 +67,7 @@ async function loadProductsPage(){
   const q = new URLSearchParams();
   ['category','search','universal','car_make','car_model'].forEach(k => { if (params.get(k)) q.set(k, params.get(k)); });
   const products = await api('/products?' + q.toString());
+  setSEO(listSEO(params));
   grid.innerHTML = products.length ? products.map(productCard).join('') : '<p>No products found. Try a different car model or category.</p>';
   const title = document.getElementById('products-title');
   if (title) title.textContent = params.get('category') ? params.get('category').replace(/-/g,' ').toUpperCase() : (params.get('search') ? 'Search: ' + params.get('search') : 'All Products');
@@ -75,6 +76,7 @@ async function loadProductDetail(){
   const c = document.getElementById('product-detail'); if (!c) return;
   const id = new URLSearchParams(location.search).get('id'); if (!id) return;
   const p = await api('/products/' + id);
+  setSEO(productSEO(p));
   const carText = p.car_make || p.car_model ? `${p.car_make||''} ${p.car_model||''}`.trim() : (p.fits || 'Universal / Check compatibility');
   c.innerHTML = `<div class="detail-grid"><img src="${p.image || placeholder}" alt="${p.name}"><div><span class="badge">${p.category_name || 'Universal'}</span><h1>${p.name}</h1><p class="brand">${p.brand || ''} ${p.sku ? '| SKU: '+p.sku : ''}</p><p class="price">${money(p.price)}</p><p style="margin:1rem 0">${p.description || ''}</p><p><strong>🚗 Fits:</strong> ${carText}</p><p><strong>📦 Stock:</strong> ${p.stock > 0 ? p.stock + ' available' : 'Available on order'}</p><p><strong>🛡️ Warranty:</strong> Yes — all products come with warranty</p><div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem"><button class="btn" onclick='addToCart(${JSON.stringify(p).replace(/'/g,"&#39;")})'>Add to Cart</button><a class="btn green" target="_blank" href="${waLink('Hi, I want to order: ' + p.name + ' (KSh ' + p.price + ')')}">Order on WhatsApp</a></div></div></div>`;
 }
@@ -133,3 +135,38 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 });
+
+/* ---- SEO helpers ---- */
+function seoUpsert(tag, ka, kv, va, v){
+  let el = document.head.querySelector(tag + '[' + ka + '="' + kv + '"]');
+  if (!el){ el = document.createElement(tag); el.setAttribute(ka, kv); document.head.appendChild(el); }
+  el.setAttribute(va, v);
+}
+function setSEO(o){
+  if (o.title){ document.title = o.title; seoUpsert('meta','property','og:title','content',o.title); }
+  if (o.desc){ seoUpsert('meta','name','description','content',o.desc); seoUpsert('meta','property','og:description','content',o.desc); }
+  if (o.image) seoUpsert('meta','property','og:image','content',o.image);
+  if (o.url){ seoUpsert('link','rel','canonical','href',o.url); seoUpsert('meta','property','og:url','content',o.url); }
+  if (o.jsonld){
+    let s = document.getElementById('seo-jsonld');
+    if (!s){ s = document.createElement('script'); s.type = 'application/ld+json'; s.id = 'seo-jsonld'; document.head.appendChild(s); }
+    s.textContent = JSON.stringify(o.jsonld);
+  }
+}
+function productSEO(p){
+  const car = [p.car_make, p.car_model].filter(Boolean).join(' ');
+  const url = location.origin + '/product.html?id=' + p.id;
+  const desc = (p.description || (p.name + (car ? ' for ' + car : '') + '. Genuine quality with warranty. Buy in Nairobi, Kenya from Supreme Auto Parts.')).replace(/\s+/g, ' ').slice(0, 155);
+  return { title: p.name + (car ? ' ' + car : '') + ' | Supreme Auto Parts Nairobi', desc: desc, url: url, image: p.image || undefined,
+    jsonld: { '@context': 'https://schema.org', '@type': 'Product', name: p.name, image: p.image || undefined, description: desc,
+      sku: p.sku || undefined, brand: p.brand ? { '@type': 'Brand', name: p.brand } : undefined,
+      offers: { '@type': 'Offer', url: url, priceCurrency: 'KES', price: String(p.price || 0), availability: 'https://schema.org/InStock',
+        seller: { '@type': 'Organization', name: 'Supreme Auto Parts' } } } };
+}
+function listSEO(params){
+  const cat = params.get('category'), term = params.get('search');
+  const name = cat ? cat.replace(/-/g, ' ').replace(/\b\w/g, function(c){ return c.toUpperCase(); }) : (term ? term : 'Car Parts & Accessories');
+  return { title: name + ' in Nairobi, Kenya | Supreme Auto Parts',
+    desc: 'Buy ' + name.toLowerCase() + ' in Nairobi, Kenya. Genuine car spare parts and accessories with warranty from Supreme Auto Parts, Kirinyaga Road.',
+    url: location.origin + '/products.html' + (cat ? '?category=' + encodeURIComponent(cat) : '') };
+}
